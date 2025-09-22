@@ -21,7 +21,7 @@ uv run blog-maker
 
 The app stores the blogs directory path using QSettings under the organization "BlogMaker" and application "App". Use the "Set Blogs Folder" button to choose your central blogs directory. The selection persists across runs.
 
-## Package (Step 8)
+## Package
 Use PyInstaller to build a single-file executable.
 
 ```powershell
