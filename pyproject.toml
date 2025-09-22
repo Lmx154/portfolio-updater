@@ -1,0 +1,20 @@
+[project]
+name = "portfolio-updater"
+version = "0.1.0"
+description = "Python desktop app to create/edit blog posts in Markdown"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "markdown>=3.9",
+    "pyqt6>=6.9.1",
+    "pyqt6-webengine>=6.9.0",
+    "pyyaml>=6.0.2",
+    "pyinstaller>=6.10",
+]
+
+[tool.uv]
+# Using uv for dependency and environment management
+ 
+[project.scripts]
+blog-maker = "blog_maker:main"
+ 
