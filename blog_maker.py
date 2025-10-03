@@ -10,7 +10,6 @@ from PyQt6.QtWidgets import (
     QFileDialog,
     QLabel,
     QStatusBar,
-    QListWidget,
     QFormLayout,
     QLineEdit,
     QTextEdit,
@@ -66,31 +65,10 @@ class BlogMaker(QMainWindow):
         central = QWidget(self)
         layout = QVBoxLayout(central)
 
+        # (Removed inline blog selector UI; now handled via File menu.)
         self.blogs_label = QLabel(self)
         self._update_blogs_label()
         layout.addWidget(self.blogs_label)
-
-        self.set_dir_btn = QPushButton("Set Blogs Folder", self)
-        self.set_dir_btn.clicked.connect(self.choose_blogs_folder)
-        self.set_dir_btn.setToolTip("Choose the central folder where posts are stored")
-        layout.addWidget(self.set_dir_btn)
-
-        # Blog list section
-        list_controls = QHBoxLayout()
-        self.refresh_btn = QPushButton("Refresh List", self)
-        self.refresh_btn.clicked.connect(self.refresh_blog_list)
-        self.refresh_btn.setToolTip("Reload post folders from the blogs directory")
-        self.open_btn = QPushButton("Open/Edit", self)
-        self.open_btn.clicked.connect(self.open_selected_post)
-        self.open_btn.setToolTip("Open the selected post for editing")
-        list_controls.addWidget(QLabel("Existing Posts:", self))
-        list_controls.addWidget(self.refresh_btn)
-        list_controls.addWidget(self.open_btn)
-        layout.addLayout(list_controls)
-
-        self.blog_list = QListWidget(self)
-        self.blog_list.itemDoubleClicked.connect(self.on_post_double_clicked)
-        layout.addWidget(self.blog_list)
 
         # Metadata form section
         form = QFormLayout()
@@ -111,6 +89,11 @@ class BlogMaker(QMainWindow):
         self.tags_edit.setToolTip("Comma-separated tags: tag1, tag2")
         self.tags_edit.setPlaceholderText("tag1, tag2")
 
+        # Advanced options checkbox
+        self.advanced_checkbox = QCheckBox("Show Advanced Options", self)
+        self.advanced_checkbox.setChecked(False)
+        self.advanced_checkbox.stateChanged.connect(self._toggle_advanced_fields)
+
         form.addRow("ID:", self.id_edit)
         form.addRow("Title:", self.title_edit)
         form.addRow("Date:", self.date_edit)
@@ -119,30 +102,10 @@ class BlogMaker(QMainWindow):
         form.addRow("Tags:", self.tags_edit)
         layout.addLayout(form)
 
-        # Temporary test button to print metadata
-        self.test_print_btn = QPushButton("Print Metadata to Console", self)
-        self.test_print_btn.clicked.connect(self._print_metadata)
-        layout.addWidget(self.test_print_btn)
+        # Add advanced options checkbox
+        layout.addWidget(self.advanced_checkbox)
 
-        # Content editor controls
-        editor_toolbar = QHBoxLayout()
-        self.add_heading_btn = QPushButton("Add Heading", self)
-        self.add_heading_btn.clicked.connect(self.insert_heading)
-        self.add_heading_btn.setToolTip("Insert a Markdown H1 heading at the cursor")
-        self.insert_image_btn = QPushButton("Insert Image", self)
-        self.insert_image_btn.clicked.connect(self.insert_image)
-        self.insert_image_btn.setToolTip("Select an image and insert a Markdown image with asset tracking")
-        self.insert_video_btn = QPushButton("Insert Video", self)
-        self.insert_video_btn.clicked.connect(self.insert_video)
-        self.insert_video_btn.setToolTip("Select a video and insert a custom [video: ...] embed")
-        self.preview_raw_btn = QPushButton("Preview Raw", self)
-        self.preview_raw_btn.clicked.connect(self.preview_raw)
-        self.preview_raw_btn.setToolTip("Render a live HTML preview of the current Markdown")
-        editor_toolbar.addWidget(self.add_heading_btn)
-        editor_toolbar.addWidget(self.insert_image_btn)
-        editor_toolbar.addWidget(self.insert_video_btn)
-        editor_toolbar.addWidget(self.preview_raw_btn)
-        layout.addLayout(editor_toolbar)
+        # (Removed inline editor toolbar; actions now in Edit menu.)
 
         # Content editor
         self.content_edit = ContentEdit(self)
@@ -150,23 +113,13 @@ class BlogMaker(QMainWindow):
         self.content_edit.setUndoRedoEnabled(True)
         layout.addWidget(self.content_edit)
 
-        # Save/Export button
-        self.save_btn = QPushButton("Export", self)
+        # Save button (only remaining bottom action)
+        self.save_btn = QPushButton("Save", self)
         self.save_btn.clicked.connect(self.save_post)
         self.save_btn.setToolTip("Create or update the post folder with index.md and assets")
         layout.addWidget(self.save_btn)
 
-        # New/Reset and Delete controls
-        actions_bar = QHBoxLayout()
-        self.new_btn = QPushButton("New", self)
-        self.new_btn.clicked.connect(self.reset_form)
-        self.new_btn.setToolTip("Clear the form to start a new post")
-        self.delete_btn = QPushButton("Delete Post", self)
-        self.delete_btn.clicked.connect(self.delete_post)
-        self.delete_btn.setToolTip("Delete the selected post folder (irreversible)")
-        actions_bar.addWidget(self.new_btn)
-        actions_bar.addWidget(self.delete_btn)
-        layout.addLayout(actions_bar)
+        # (Removed New/Delete buttons; actions moved to File menu.)
 
         # Preview widget (hidden until used)
         self.preview = QWebEngineView(self)
@@ -179,11 +132,42 @@ class BlogMaker(QMainWindow):
         self.setStatusBar(status)
         status.showMessage("Ready")
 
-        # Help menu (About & Usage)
-        mb: QMenuBar = self.menuBar()
-        if mb is None:
-            mb = QMenuBar(self)
+        # Menus: File / Edit / Help
+        mb: QMenuBar = self.menuBar() or QMenuBar(self)
+        if self.menuBar() is None:
             self.setMenuBar(mb)
+
+        # File Menu
+        file_menu: QMenu = mb.addMenu("File")
+        act_set_dir = file_menu.addAction("Set Blogs Folder")
+        act_open = file_menu.addAction("Open Blog…")
+        act_new = file_menu.addAction("Create New Blog")
+        act_delete = file_menu.addAction("Delete Blog…")
+        act_refresh = file_menu.addAction("Refresh Blog List")
+
+        act_set_dir.triggered.connect(self.choose_blogs_folder)
+        act_open.triggered.connect(self._menu_open_blog)
+        act_new.triggered.connect(self._menu_new_blog)
+        act_delete.triggered.connect(self._menu_delete_blog)
+        act_refresh.triggered.connect(self.refresh_blog_list)
+
+        # Edit Menu
+        edit_menu: QMenu = mb.addMenu("Edit")
+        act_heading = edit_menu.addAction("Insert Heading…")
+        act_image = edit_menu.addAction("Insert Image…")
+        act_video = edit_menu.addAction("Insert Video…")
+        act_preview = edit_menu.addAction("Preview Raw")
+        act_toggle_adv = edit_menu.addAction("Toggle Advanced Fields")
+        act_print_meta = edit_menu.addAction("Print Metadata (Console)")
+
+        act_heading.triggered.connect(self.insert_heading)
+        act_image.triggered.connect(self.insert_image)
+        act_video.triggered.connect(self.insert_video)
+        act_preview.triggered.connect(self.preview_raw)
+        act_toggle_adv.triggered.connect(lambda: self.advanced_checkbox.setChecked(not self.advanced_checkbox.isChecked()))
+        act_print_meta.triggered.connect(self._print_metadata)
+
+        # Help Menu
         help_menu: QMenu = mb.addMenu("Help")
         act_about = help_menu.addAction("About")
         act_usage = help_menu.addAction("Usage")
@@ -210,26 +194,68 @@ class BlogMaker(QMainWindow):
             QWidget { font-size: 13px; }
             QPushButton { padding: 6px 10px; }
             QLineEdit, QTextEdit, QDateEdit { padding: 6px; }
-            QListWidget { min-height: 120px; }
             """
         )
 
-        # Initial population of blog list
+        # Populate cache of blogs (internal only now)
         self.refresh_blog_list()
         # Restore autosaved draft if present at startup
         self._maybe_restore_autosave()
+        # Initially hide advanced fields
+        self._toggle_advanced_fields()
 
-    # ----- Step 5: Load existing posts -----
-    def on_post_double_clicked(self, item) -> None:
-        if item:
-            self.load_post(item.text())
+    # ----- Blog selection via menus -----
+    def _menu_new_blog(self) -> None:
+        self.reset_form()
+        self.title_edit.setFocus()
 
-    def open_selected_post(self) -> None:
-        item = self.blog_list.currentItem()
-        if item:
-            self.load_post(item.text())
-        else:
-            self._warn("Select a post to open.")
+    def _menu_open_blog(self) -> None:
+        if not (self.blogs_dir and os.path.isdir(self.blogs_dir)):
+            self._warn("Set a Blogs Folder first.")
+            return
+        blogs = getattr(self, "_blog_names", [])
+        if not blogs:
+            self._warn("No blogs found.")
+            return
+        blog_id, ok = QInputDialog.getItem(self, "Open Blog", "Select a blog:", blogs, 0, False)
+        if ok and blog_id:
+            self.load_post(blog_id)
+
+    def _menu_delete_blog(self) -> None:
+        if not (self.blogs_dir and os.path.isdir(self.blogs_dir)):
+            self._warn("Set a Blogs Folder first.")
+            return
+        # Default to current post if editing, else ask list
+        target_id = self.current_id
+        if not target_id:
+            blogs = getattr(self, "_blog_names", [])
+            if not blogs:
+                self._warn("No blogs to delete.")
+                return
+            target_id, ok = QInputDialog.getItem(self, "Delete Blog", "Select a blog to delete:", blogs, 0, False)
+            if not ok or not target_id:
+                return
+        post_dir = os.path.join(self.blogs_dir, target_id)
+        if not os.path.isdir(post_dir):
+            self._warn("Post folder does not exist.")
+            return
+        m = QMessageBox(self)
+        m.setIcon(QMessageBox.Icon.Warning)
+        m.setWindowTitle("Delete Post")
+        m.setText(f"Delete post '{target_id}'? This cannot be undone.")
+        yes = m.addButton("Delete", QMessageBox.ButtonRole.AcceptRole)
+        cancel = m.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        m.exec()
+        if m.clickedButton() == yes:
+            try:
+                shutil.rmtree(post_dir)
+                if self.statusBar():
+                    self.statusBar().showMessage(f"Deleted '{target_id}'", 4000)
+                if self.current_id == target_id:
+                    self.reset_form()
+                self.refresh_blog_list()
+            except Exception as e:
+                self._warn(f"Failed to delete: {e}")
 
     def load_post(self, post_id: str) -> None:
         if not self.blogs_dir:
@@ -261,7 +287,8 @@ class BlogMaker(QMainWindow):
             qd = QDate.currentDate()
         self.date_edit.setDate(qd)
         self.excerpt_edit.setPlainText(fm_data.get("excerpt", ""))
-        self.read_time_edit.setText(fm_data.get("readTime", ""))
+        # Read time is now auto-calculated, so don't load from file
+        # self.read_time_edit.setText(fm_data.get("readTime", ""))
         tags = fm_data.get("tags", [])
         if isinstance(tags, list):
             self.tags_edit.setText(", ".join(str(t) for t in tags))
@@ -375,14 +402,29 @@ class BlogMaker(QMainWindow):
         return {}, text
 
     def _collect_metadata(self) -> dict:
+        # Auto-calculate read time based on body word count (200 words per minute)
+        body = self.content_edit.toPlainText()
+        word_count = len(body.split())
+        read_minutes = max(1, round(word_count / 200))
+        read_time = f"{read_minutes} min read"
+        
         return {
             "id": self.id_edit.text().strip(),
             "title": self.title_edit.text().strip(),
             "date": self.date_edit.date().toString("MMMM d, yyyy"),
             "excerpt": self.excerpt_edit.toPlainText().strip(),
-            "readTime": self.read_time_edit.text().strip(),
+            "readTime": read_time,
             "tags": FlowList([t.strip() for t in self.tags_edit.text().split(",") if t.strip()]),
         }
+
+    def _toggle_advanced_fields(self) -> None:
+        """Show or hide advanced fields based on checkbox state."""
+        show = self.advanced_checkbox.isChecked()
+        self.id_edit.setVisible(show)
+        self.date_edit.setVisible(show)
+        self.read_time_edit.setVisible(show)
+        # Also hide/show the labels in the form layout
+        # Note: In QFormLayout, hiding the widget hides the entire row
 
     def _update_blogs_label(self) -> None:
         if self.blogs_dir and os.path.isdir(self.blogs_dir):
@@ -401,7 +443,8 @@ class BlogMaker(QMainWindow):
             self.refresh_blog_list()
 
     def refresh_blog_list(self) -> None:
-        self.blog_list.clear()
+        """Refresh internal list of blog directory names (no UI list)."""
+        self._blog_names = []
         if not (self.blogs_dir and os.path.isdir(self.blogs_dir)):
             return
         try:
@@ -410,8 +453,7 @@ class BlogMaker(QMainWindow):
                 for name in os.listdir(self.blogs_dir)
                 if os.path.isdir(os.path.join(self.blogs_dir, name))
             ]
-            for name in sorted(entries, key=str.lower):
-                self.blog_list.addItem(name)
+            self._blog_names = sorted(entries, key=str.lower)
         except Exception as e:
             if self.statusBar():
                 self.statusBar().showMessage(f"Failed to list blogs: {e}", 8000)
@@ -438,34 +480,39 @@ class BlogMaker(QMainWindow):
 
     def save_post(self) -> None:
         try:
-            # Validate
             meta = self._collect_metadata()
             if not meta["title"]:
                 self._warn("Title is required.")
                 return
-
-            if not self.blogs_dir or not os.path.isdir(self.blogs_dir):
+            if not (self.blogs_dir and os.path.isdir(self.blogs_dir)):
                 self._warn("Please set a valid Blogs Folder first.")
                 return
 
-            # Determine target id and handle conflicts for new posts
+            # Ensure date reflects save time
+            self.date_edit.setDate(QDate.currentDate())
+            meta = self._collect_metadata()
+
+            if not meta["id"]:
+                meta["id"] = self._slugify(meta["title"]) or "post"
+                self.id_edit.setText(meta["id"])
+
             target_id = meta["id"]
             post_dir = os.path.join(self.blogs_dir, target_id)
             if not self.is_editing and os.path.exists(post_dir):
                 choice = self._prompt_overwrite_or_rename(target_id)
                 if choice == "cancel":
                     return
-                elif choice == "rename":
+                if choice == "rename":
                     new_id = self._prompt_new_id(target_id)
                     if not new_id:
                         return
                     target_id = new_id
                     self.id_edit.setText(target_id)
                     post_dir = os.path.join(self.blogs_dir, target_id)
+
             assets_dir = os.path.join(post_dir, "assets")
             os.makedirs(assets_dir, exist_ok=True)
 
-            # YAML frontmatter
             fm = {
                 "id": meta["id"],
                 "title": meta["title"],
@@ -475,12 +522,9 @@ class BlogMaker(QMainWindow):
                 "tags": meta["tags"],
             }
             yaml_str = yaml.safe_dump(fm, sort_keys=False, allow_unicode=True)
-
             body = self.content_edit.toPlainText()
             md_text = f"---\n{yaml_str}---\n\n{body}"
-
-            md_path = os.path.join(post_dir, "index.md")
-            with open(md_path, "w", encoding="utf-8") as f:
+            with open(os.path.join(post_dir, "index.md"), "w", encoding="utf-8") as f:
                 f.write(md_text)
 
             # Copy assets
@@ -493,17 +537,14 @@ class BlogMaker(QMainWindow):
                     if self.statusBar():
                         self.statusBar().showMessage(f"Failed to copy asset {name}: {e}", 8000)
 
-            # Optional cleanup of unreferenced assets
-            self._maybe_cleanup_unreferenced_assets(os.path.join(post_dir, "assets"), body)
+            self._maybe_cleanup_unreferenced_assets(assets_dir, body)
 
-            # Update state
             self.is_editing = True
             self.current_id = target_id
             self.save_btn.setText("Save")
             if self.statusBar():
                 self.statusBar().showMessage(f"Post saved to {post_dir}", 5000)
             self.refresh_blog_list()
-            # Clear autosave draft on successful save
             try:
                 if os.path.isfile(self._autosave_path):
                     os.remove(self._autosave_path)
@@ -511,69 +552,6 @@ class BlogMaker(QMainWindow):
                 pass
         except Exception as e:
             self._warn(f"Failed to save: {e}")
-        # Generate id from title if empty
-        if not meta["id"]:
-            meta["id"] = self._slugify(meta["title"]) or "post"
-            self.id_edit.setText(meta["id"])
-        if not self.blogs_dir or not os.path.isdir(self.blogs_dir):
-            self._warn("Please set a valid Blogs Folder first.")
-            return
-
-        # Determine target id and handle conflicts for new posts
-        target_id = meta["id"]
-        post_dir = os.path.join(self.blogs_dir, target_id)
-        if not self.is_editing and os.path.exists(post_dir):
-            choice = self._prompt_overwrite_or_rename(target_id)
-            if choice == "cancel":
-                return
-            elif choice == "rename":
-                new_id = self._prompt_new_id(target_id)
-                if not new_id:
-                    return
-                target_id = new_id
-                self.id_edit.setText(target_id)
-                post_dir = os.path.join(self.blogs_dir, target_id)
-        assets_dir = os.path.join(post_dir, "assets")
-        os.makedirs(assets_dir, exist_ok=True)
-
-        # YAML frontmatter
-        fm = {
-            "id": meta["id"],
-            "title": meta["title"],
-            "date": meta["date"],
-            "excerpt": meta["excerpt"],
-            "readTime": meta["readTime"],
-            "tags": meta["tags"],
-        }
-        yaml_str = yaml.safe_dump(fm, sort_keys=False, allow_unicode=True)
-
-        body = self.content_edit.toPlainText()
-        md_text = f"---\n{yaml_str}---\n\n{body}"
-
-        md_path = os.path.join(post_dir, "index.md")
-        with open(md_path, "w", encoding="utf-8") as f:
-            f.write(md_text)
-
-        # Copy assets
-        for name, src in self.assets.items():
-            try:
-                dst = os.path.join(assets_dir, name)
-                if os.path.abspath(src) != os.path.abspath(dst):
-                    shutil.copy2(src, dst)
-            except Exception as e:
-                if self.statusBar():
-                    self.statusBar().showMessage(f"Failed to copy asset {name}: {e}", 8000)
-
-        # Optional cleanup of unreferenced assets
-        self._maybe_cleanup_unreferenced_assets(os.path.join(post_dir, "assets"), body)
-
-        # Update state
-        self.is_editing = True
-        self.current_id = target_id
-        self.save_btn.setText("Save")
-        if self.statusBar():
-            self.statusBar().showMessage(f"Post saved to {post_dir}", 5000)
-        self.refresh_blog_list()
 
     def _warn(self, msg: str) -> None:
         QMessageBox.warning(self, "Validation", msg)
@@ -593,9 +571,9 @@ class BlogMaker(QMainWindow):
                 "1) Set Blogs Folder to your site's blogs directory.\n"
                 "2) Fill metadata (Title auto-generates ID).\n"
                 "3) Write Markdown content; insert images/videos via toolbar or drag-and-drop.\n"
-                "4) Preview to check rendering.\n"
-                "5) Export/Save to write index.md and copy assets under the post folder.\n"
-                "6) Open/Edit existing posts from the list."
+                "4) Use Edit menu for inserting headings, images, videos, or previewing.\n"
+                "5) Save to write index.md and copy assets under the post folder.\n"
+                "6) Open/Edit existing posts via File -> Open Blog."
             ),
         )
 
@@ -808,11 +786,12 @@ class BlogMaker(QMainWindow):
         self.title_edit.clear()
         self.date_edit.setDate(QDate.currentDate())
         self.excerpt_edit.clear()
-        self.read_time_edit.clear()
+        # Read time is auto-calculated, so don't clear it explicitly
+        # self.read_time_edit.clear()
         self.tags_edit.clear()
         self.content_edit.clear()
         self.assets.clear()
-        self.save_btn.setText("Export")
+        self.save_btn.setText("Save")
         self.preview.setVisible(False)
         if self.statusBar():
             self.statusBar().showMessage("New post", 3000)
@@ -822,36 +801,9 @@ class BlogMaker(QMainWindow):
         except Exception:
             pass
 
+    # Legacy method kept for compatibility if referenced elsewhere
     def delete_post(self) -> None:
-        from PyQt6.QtWidgets import QMessageBox
-        if not self.blogs_dir:
-            self._warn("Set a Blogs Folder first.")
-            return
-        item = self.blog_list.currentItem()
-        if not item:
-            self._warn("Select a post to delete.")
-            return
-        post_id = item.text()
-        post_dir = os.path.join(self.blogs_dir, post_id)
-        if not os.path.isdir(post_dir):
-            self._warn("Post folder does not exist.")
-            return
-        m = QMessageBox(self)
-        m.setIcon(QMessageBox.Icon.Warning)
-        m.setWindowTitle("Delete Post")
-        m.setText(f"Delete post '{post_id}'? This cannot be undone.")
-        yes = m.addButton("Delete", QMessageBox.ButtonRole.AcceptRole)
-        cancel = m.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
-        m.exec()
-        if m.clickedButton() == yes:
-            try:
-                shutil.rmtree(post_dir)
-                if self.statusBar():
-                    self.statusBar().showMessage(f"Deleted '{post_id}'", 4000)
-                self.refresh_blog_list()
-                self.reset_form()
-            except Exception as e:
-                self._warn(f"Failed to delete: {e}")
+        self._menu_delete_blog()
 
 
 class ContentEdit(QTextEdit):
