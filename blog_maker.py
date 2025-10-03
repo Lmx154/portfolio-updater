@@ -13,7 +13,6 @@ from PyQt6.QtWidgets import (
     QFormLayout,
     QLineEdit,
     QTextEdit,
-    QDateEdit,
     QInputDialog,
     QDialog,
     QDialogButtonBox,
@@ -77,12 +76,13 @@ class BlogMaker(QMainWindow):
         self.id_edit.setToolTip("Auto-generated from Title for new posts")
         self.title_edit = QLineEdit(self)
         self.title_edit.setToolTip("Enter the post title")
-        self.date_edit = QDateEdit(self)
-        self.date_edit.setDate(QDate.currentDate())
-        self.date_edit.setCalendarPopup(True)
-        self.date_edit.setToolTip("Publication date (used in frontmatter)")
+        self.date_display = QLineEdit(self)
+        self.date_display.setReadOnly(True)
+        self.date_display.setToolTip("Publication date (auto-filled on save)")
+        self.date_display.setText(QDate.currentDate().toString("MMMM d, yyyy"))
         self.excerpt_edit = QTextEdit(self)
         self.excerpt_edit.setToolTip("Short description used as excerpt")
+        self.excerpt_edit.setFixedHeight(60)
         self.read_time_edit = QLineEdit(self)
         self.read_time_edit.setToolTip("e.g., '10 min read'")
         self.tags_edit = QLineEdit(self)
@@ -94,12 +94,18 @@ class BlogMaker(QMainWindow):
         self.advanced_checkbox.setChecked(False)
         self.advanced_checkbox.stateChanged.connect(self._toggle_advanced_fields)
 
-        form.addRow("ID:", self.id_edit)
-        form.addRow("Title:", self.title_edit)
-        form.addRow("Date:", self.date_edit)
-        form.addRow("Excerpt:", self.excerpt_edit)
-        form.addRow("Read Time:", self.read_time_edit)
-        form.addRow("Tags:", self.tags_edit)
+        self._lbl_id = QLabel("ID:")
+        self._lbl_read = QLabel("Read Time:")
+        self._lbl_title = QLabel("Title:")
+        self._lbl_date = QLabel("Date:")
+        self._lbl_excerpt = QLabel("Excerpt:")
+        self._lbl_tags = QLabel("Tags:")
+        form.addRow(self._lbl_id, self.id_edit)
+        form.addRow(self._lbl_title, self.title_edit)
+        form.addRow(self._lbl_date, self.date_display)
+        form.addRow(self._lbl_excerpt, self.excerpt_edit)
+        form.addRow(self._lbl_read, self.read_time_edit)
+        form.addRow(self._lbl_tags, self.tags_edit)
         layout.addLayout(form)
 
         # Add advanced options checkbox
@@ -157,14 +163,12 @@ class BlogMaker(QMainWindow):
         act_image = edit_menu.addAction("Insert Image…")
         act_video = edit_menu.addAction("Insert Video…")
         act_preview = edit_menu.addAction("Preview Raw")
-        act_toggle_adv = edit_menu.addAction("Toggle Advanced Fields")
         act_print_meta = edit_menu.addAction("Print Metadata (Console)")
 
         act_heading.triggered.connect(self.insert_heading)
         act_image.triggered.connect(self.insert_image)
         act_video.triggered.connect(self.insert_video)
         act_preview.triggered.connect(self.preview_raw)
-        act_toggle_adv.triggered.connect(lambda: self.advanced_checkbox.setChecked(not self.advanced_checkbox.isChecked()))
         act_print_meta.triggered.connect(self._print_metadata)
 
         # Help Menu
@@ -183,7 +187,7 @@ class BlogMaker(QMainWindow):
             self.excerpt_edit.textChanged.connect(lambda *_: self._schedule_autosave())
             self.read_time_edit.textChanged.connect(lambda *_: self._schedule_autosave())
             self.tags_edit.textChanged.connect(lambda *_: self._schedule_autosave())
-            self.date_edit.dateChanged.connect(lambda *_: self._schedule_autosave())
+            # date_display auto-updated on save; no autosave trigger needed
             self.content_edit.textChanged.connect(lambda *_: self._schedule_autosave())
         except Exception:
             pass
@@ -285,7 +289,7 @@ class BlogMaker(QMainWindow):
         qd = QDate.fromString(str(date_str), "MMMM d, yyyy")
         if not qd.isValid():
             qd = QDate.currentDate()
-        self.date_edit.setDate(qd)
+        self.date_display.setText(qd.toString("MMMM d, yyyy"))
         self.excerpt_edit.setPlainText(fm_data.get("excerpt", ""))
         # Read time is now auto-calculated, so don't load from file
         # self.read_time_edit.setText(fm_data.get("readTime", ""))
@@ -366,7 +370,7 @@ class BlogMaker(QMainWindow):
             self.id_edit.setText(meta.get("id", ""))
             self.title_edit.setText(meta.get("title", ""))
             qd = QDate.fromString(meta.get("date", ""), "MMMM d, yyyy")
-            self.date_edit.setDate(qd if qd.isValid() else QDate.currentDate())
+            self.date_display.setText((qd if qd.isValid() else QDate.currentDate()).toString("MMMM d, yyyy"))
             self.excerpt_edit.setPlainText(meta.get("excerpt", ""))
             self.read_time_edit.setText(meta.get("readTime", ""))
             self.tags_edit.setText(", ".join(meta.get("tags", [])))
@@ -411,20 +415,26 @@ class BlogMaker(QMainWindow):
         return {
             "id": self.id_edit.text().strip(),
             "title": self.title_edit.text().strip(),
-            "date": self.date_edit.date().toString("MMMM d, yyyy"),
+            "date": self.date_display.text().strip() or QDate.currentDate().toString("MMMM d, yyyy"),
             "excerpt": self.excerpt_edit.toPlainText().strip(),
             "readTime": read_time,
             "tags": FlowList([t.strip() for t in self.tags_edit.text().split(",") if t.strip()]),
         }
 
     def _toggle_advanced_fields(self) -> None:
-        """Show or hide advanced fields based on checkbox state."""
+        """Show or hide advanced-only fields (currently ID and Read Time)."""
         show = self.advanced_checkbox.isChecked()
+        # ID row
         self.id_edit.setVisible(show)
-        self.date_edit.setVisible(show)
+        self._lbl_id.setVisible(show)
+        # Read time row
         self.read_time_edit.setVisible(show)
-        # Also hide/show the labels in the form layout
-        # Note: In QFormLayout, hiding the widget hides the entire row
+        self._lbl_read.setVisible(show)
+        # If hiding, ensure placeholder for ID is cleared so it doesn't show stale text
+        if not show and not self.is_editing:
+            self.id_edit.setPlaceholderText("")
+        elif show:
+            self.id_edit.setPlaceholderText("(auto from title)")
 
     def _update_blogs_label(self) -> None:
         if self.blogs_dir and os.path.isdir(self.blogs_dir):
@@ -489,7 +499,7 @@ class BlogMaker(QMainWindow):
                 return
 
             # Ensure date reflects save time
-            self.date_edit.setDate(QDate.currentDate())
+            self.date_display.setText(QDate.currentDate().toString("MMMM d, yyyy"))
             meta = self._collect_metadata()
 
             if not meta["id"]:
@@ -784,7 +794,7 @@ class BlogMaker(QMainWindow):
         self.current_id = None
         self.id_edit.clear()
         self.title_edit.clear()
-        self.date_edit.setDate(QDate.currentDate())
+        self.date_display.setText(QDate.currentDate().toString("MMMM d, yyyy"))
         self.excerpt_edit.clear()
         # Read time is auto-calculated, so don't clear it explicitly
         # self.read_time_edit.clear()
