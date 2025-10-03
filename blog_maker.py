@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
 )
 from PyQt6.QtCore import QSettings, QDate, QUrl, QTimer
+from PyQt6.QtGui import QIcon
 import shutil
 import yaml
 import re
@@ -111,7 +112,46 @@ class BlogMaker(QMainWindow):
         # Add advanced options checkbox
         layout.addWidget(self.advanced_checkbox)
 
+        # Inline action buttons (Heading / Image / Video) placed between Tags field and Body
+        toolbar_row = QHBoxLayout()
+        self.heading_btn = QPushButton(" Heading", self)
+        self.image_btn = QPushButton(" Image", self)
+        self.video_btn = QPushButton(" Video", self)
+
+        # Assign icons from local SVG (heroicon-like) assets
+        icon_dir = os.path.join(os.path.dirname(__file__), "icons")
+        try:
+            self.heading_btn.setIcon(QIcon(os.path.join(icon_dir, "heading.svg")))
+            self.image_btn.setIcon(QIcon(os.path.join(icon_dir, "image.svg")))
+            self.video_btn.setIcon(QIcon(os.path.join(icon_dir, "video.svg")))
+        except Exception:
+            pass  # Fallback: text-only if icons fail
+
+        # Color styles
+        self.heading_btn.setStyleSheet("QPushButton{background:#2563eb;color:#fff;border:none;padding:6px 10px;border-radius:4px;} QPushButton:hover{background:#1d4ed8;}")  # blue
+        self.image_btn.setStyleSheet(  "QPushButton{background:#059669;color:#fff;border:none;padding:6px 10px;border-radius:4px;} QPushButton:hover{background:#047857;}")  # green
+        self.video_btn.setStyleSheet(  "QPushButton{background:#7c3aed;color:#fff;border:none;padding:6px 10px;border-radius:4px;} QPushButton:hover{background:#6d28d9;}")  # purple
+
+        self.heading_btn.setToolTip("Insert a Markdown heading (# Heading)")
+        self.image_btn.setToolTip("Insert an image and copy it into assets")
+        self.video_btn.setToolTip("Insert a video embed and copy it into assets")
+
+        self.heading_btn.clicked.connect(self.insert_heading)
+        self.image_btn.clicked.connect(self.insert_image)
+        self.video_btn.clicked.connect(self.insert_video)
+
+        toolbar_row.addWidget(self.heading_btn)
+        toolbar_row.addWidget(self.image_btn)
+        toolbar_row.addWidget(self.video_btn)
+        toolbar_row.addStretch(1)
+        layout.addLayout(toolbar_row)
+
         # (Removed inline editor toolbar; actions now in Edit menu.)
+
+        # Body label to indicate start of blog content
+        self._lbl_body = QLabel("Body:", self)
+        self._lbl_body.setStyleSheet("font-weight:600;margin-top:4px;")
+        layout.addWidget(self._lbl_body)
 
         # Content editor
         self.content_edit = ContentEdit(self)
@@ -124,6 +164,8 @@ class BlogMaker(QMainWindow):
         self.save_btn.clicked.connect(self.save_post)
         self.save_btn.setToolTip("Create or update the post folder with index.md and assets")
         layout.addWidget(self.save_btn)
+        # Style save button red
+        self.save_btn.setStyleSheet("QPushButton{background:#dc2626;color:#fff;font-weight:600;padding:8px 14px;border:none;border-radius:4px;} QPushButton:hover{background:#b91c1c;}")
 
         # (Removed New/Delete buttons; actions moved to File menu.)
 
